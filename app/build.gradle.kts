@@ -38,12 +38,12 @@ android {
 
     defaultConfig {
         // Hardware checks can run beside the release install without replacing its data.
-        applicationId = if (providers.gradleProperty("cameraTest").orNull == "true") "dev.homedroid.cameratest" else "dev.homedroid"
+        applicationId = if (providers.gradleProperty("cameraTest").orNull == "true") "dev.homedroid.cameratest" else "dev.homedroid.root"
         minSdk = 29
         targetSdk = 36
         // From 0.9.6.1 the code is the version times 10 (0.9.6.4 = 9064, 0.9.7 = 9070), so a point release never blocks the next one.
         versionCode = 9064
-        versionName = "0.9.6.4-beta"
+        versionName = "0.9.6.4-beta-root"
         testInstrumentationRunner = "dev.homedroid.CameraHardwareTest"
     }
 

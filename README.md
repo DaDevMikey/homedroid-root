@@ -5,23 +5,25 @@
   </picture>
 </p>
 
-# Homedroid: turn an old Android phone into a home server
+# Homedroid Root: turn a rooted Android phone into a full UID 0 home server
 
-[![Release](https://img.shields.io/github/v/release/sudiptacmd/homedroid?include_prereleases&label=release&color=2ea043)](https://github.com/sudiptacmd/homedroid/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/sudiptacmd/homedroid/build.yml?branch=main)](https://github.com/sudiptacmd/homedroid/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/DaDevMikey/homedroid-root?include_prereleases&label=release&color=2ea043)](https://github.com/DaDevMikey/homedroid-root/releases)
 [![GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-3ddc84)](LICENSE)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-3ddc84)
-![No root](https://img.shields.io/badge/root-not%20needed-00e5ff)
+![Root Optional/Full](https://img.shields.io/badge/root-Magisk%20%2F%20KernelSU-00e5ff)
 
-**[Website](https://homedroid.seltiv.com/) · [Video guides](https://homedroid.seltiv.com/guides/) · [Download 0.9.6.4 beta](https://github.com/sudiptacmd/homedroid/releases/tag/v0.9.6.4-beta) · [Desktop companion](#homedroid-desktop) · [Send feedback](https://github.com/sudiptacmd/homedroid/issues/new/choose)**
+**[Website](https://homedroid.seltiv.com/) · [Download 0.9.6.4-beta-root](https://github.com/DaDevMikey/homedroid-root/releases/tag/v0.9.6.4-beta-root) · [Upstream (non-root)](https://github.com/sudiptacmd/homedroid)**
 
-That phone in your drawer still has a CPU, a camera, Wi-Fi and storage. It can do more than
-hold a charge badly. **Homedroid turns an old Android phone into a self-hosted home server**:
-Jellyfin, a NAS for USB drives and microSD cards, photo backup, web apps, local AI and home
-automation. Install one APK, start the server, open the web dashboard. **No root or Termux.**
+That phone in your drawer still has a CPU, a camera, Wi-Fi and storage. **Homedroid Root** (`dev.homedroid.root`) extends [Homedroid](https://github.com/sudiptacmd/homedroid) by Sudipta Goswami with **Full Root (UID 0)** capabilities via Magisk or KernelSU (no module required, with automatic `proot` fallback when unrooted):
 
-In **0.9.6 beta**, it also earns its place on the desk: a standby clock, a MacroPads button
-deck and a wireless webcam through Homedroid Desktop. Free software, built by Sudipta Goswami.
+- **Full Root Mode (UID 0) & Native `chroot`:** Runs daemons (`sshd`, `caddy`, `tailscaled`, `cloudflared`, `dockerd`) as real UID 0 and replaces `proot` with `/system/bin/chroot`.
+- **24/7 Server Power:** Detects `/sys/class/power_supply/battery/` nodes (`batt_slate_mode`, `store_mode`, `pass_through`, `input_suspend`) and enforces min/max charge thresholds.
+- **Privileged Ports (80 / 443):** `iptables -t nat` redirects for `.local` domains without `:8080` / `:8800`.
+- **Direct USB / Block Storage:** Mounts `/dev/block/sd*` partitions directly into `/mnt/homedroid-usb/` and Alpine `/mnt/usb/`.
+- **Anti-Kill & Freecess Hardening:** Disables `settings_enable_monitor_phantom_procs`, sets `oom_score_adj -900`, whitelists from Doze, and holds a kernel wakelock.
+- **Kernel Tuning & Docker:** CPU governor selector, IPv4/IPv6 forwarding toggle, SELinux mode toggle, and `zcat /proc/config.gz` Docker capability check + `dockerd`/Compose support.
+
+Original Homedroid built by **Sudipta Goswami** (`sudiptacmd`). Full Root edition & root features by **DaDevMikey (Mikey Kooijman)**.
 
 <img src="docs/screenshots/dashboard-overview-dark.png" width="1000" alt="Homedroid 0.9.6 web dashboard: an old Android phone home server, Forest theme, server health and live vitals">
 
