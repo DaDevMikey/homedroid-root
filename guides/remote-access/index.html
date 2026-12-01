@@ -21,13 +21,13 @@
 <meta name="twitter:description" content="Access your Android home server remotely with Tailscale or Cloudflare Tunnel. Follow the setup video and steps for private access or a public HTTPS hostname.">
 <meta name="twitter:image" content="https://homedroid.seltiv.com/img/social-preview.png">
 <meta name="twitter:image:alt" content="Homedroid phone app and web dashboard">
-<link rel="icon" type="image/svg+xml" href="/img/homedroid-mark.svg">
-<link rel="icon" sizes="32x32" href="/img/favicon-32.png">
-<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-<link rel="manifest" href="/site.webmanifest">
+<link rel="icon" type="image/svg+xml" href=\"/homedroid-root/img/homedroid-mark.svg">
+<link rel="icon" sizes="32x32" href=\"/homedroid-root/img/favicon-32.png">
+<link rel="apple-touch-icon" href=\"/homedroid-root/img/apple-touch-icon.png">
+<link rel="manifest" href=\"/homedroid-root/site.webmanifest">
 
-<link rel="stylesheet" href="/styles.css">
-<script src="/main.js" defer>
+<link rel="stylesheet" href=\"/homedroid-root/styles.css">
+<script src=\"/homedroid-root/main.js" defer>
 </script>
 <script type="application/ld+json">
 {
@@ -97,31 +97,31 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="header">
 <div class="nav wrap">
-<a class="brand" href="/" aria-label="Homedroid home">
-<img src="/img/homedroid-mark.svg" width="32" height="32" alt="">Homedroid<span class="beta">BETA</span>
+<a class="brand" href=\"/homedroid-root/" aria-label="Homedroid home">
+<img src=\"/homedroid-root/img/homedroid-mark.svg" width="32" height="32" alt="">Homedroid<span class="beta">BETA</span>
 </a>
 <nav aria-label="Main">
-<a href="/guides/">Guides</a>
-<a href="/#features">Features</a>
-<a href="/#tour">Tour</a>
-<a href="/desktop/">Desktop</a>
-<a href="/faq/">FAQ</a>
+<a href=\"/homedroid-root/guides/">Guides</a>
+<a href=\"/homedroid-root/#features">Features</a>
+<a href=\"/homedroid-root/#tour">Tour</a>
+<a href=\"/homedroid-root/desktop/">Desktop</a>
+<a href=\"/homedroid-root/faq/">FAQ</a>
 <a class="nav-star" href="https://github.com/sudiptacmd/homedroid" aria-label="Star Homedroid on GitHub"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path fill="currentColor" d="M8 .6l2.3 4.7 5.1.7-3.7 3.6.9 5.1L8 12.3l-4.6 2.4.9-5.1L.6 6l5.1-.7z"/></svg><span class="star-label">Star</span><span class="star-count" data-stars hidden></span></a>
-<a class="nav-download" href="/#download">Get the APK <span aria-hidden="true">↗</span>
+<a class="nav-download" href=\"/homedroid-root/#download">Get the APK <span aria-hidden="true">↗</span>
 </a>
 </nav>
 </div>
 </header>
 <main id="main">
 <article class="wrap article guide-article">
-<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Homedroid</a><span>/</span><a href="/guides/">Guides</a><span>/</span>Reach your server from anywhere</nav>
+<nav class="breadcrumb" aria-label="Breadcrumb"><a href=\"/homedroid-root/">Homedroid</a><span>/</span><a href=\"/homedroid-root/guides/">Guides</a><span>/</span>Reach your server from anywhere</nav>
 <span class="eyebrow">VIDEO GUIDE / DASHBOARD</span>
 <h1>How to access your Android home server remotely</h1>
 <p class="lead">Reach your Android home server away from home with Tailscale, or publish a web app with Cloudflare Tunnel. Both connect out from the phone and work behind CGNAT without router port forwarding.</p>
 <figure class="guide-video" id="video">
 <video controls playsinline preload="none" poster="/media/guide-remote-access.webp" width="1280" height="800" aria-label="Reach your server from anywhere">
-<source src="/media/guide-remote-access.webm" type="video/webm">
-<p><a href="/media/guide-remote-access.webm">Download the setup video</a>, or follow the written steps below.</p>
+<source src=\"/homedroid-root/media/guide-remote-access.webm" type="video/webm">
+<p><a href=\"/homedroid-root/media/guide-remote-access.webm">Download the setup video</a>, or follow the written steps below.</p>
 </video>
 <figcaption>Dashboard setup · silent screen recording · demo data. The steps below explain the actions.</figcaption>
 </figure>
@@ -141,28 +141,28 @@
 <div class="table-scroll"><table class="needs"><caption>Typical running resources, not download or disk sizes</caption><thead><tr><th scope="col">Module</th><th scope="col">Memory</th><th scope="col">CPU</th><th scope="col">What affects it</th></tr></thead><tbody><tr><th scope="row">Tailscale</th><td>40–80 MB</td><td><span class="cpu medium">medium</span></td><td>Encrypts traffic in software, so large transfers keep a core busy.</td></tr><tr><th scope="row">Cloudflare Tunnel</th><td>30–60 MB</td><td><span class="cpu low">low</span></td><td>Grows with the traffic it carries.</td></tr></tbody></table></div>
 <h2>Good to know and troubleshooting</h2>
 <ul><li>Use Tailscale for private admin tools. A Cloudflare hostname is public unless you add access restrictions.</li><li>Keep tunnel tokens and auth keys private. If the Tailscale phone is waiting for approval, check the admin console before changing Homedroid settings.</li><li>For private HTTPS, Tailscale settings offer Tailnet only (Tailscale Serve). Enable MagicDNS and HTTPS certificates in Tailscale first. Public internet (Tailscale Funnel) makes the address public.</li></ul>
-<aside class="article-cta"><h2>Related guides</h2><ul><li><a href="/guides/domains/">Use your own domain</a></li>
-<li><a href="/guides/adguard/">Block ads on every device with AdGuard Home</a></li>
-<li><a href="/guides/deploy/">Deploy a website or app from GitHub</a></li></ul><a href="/guides/">All video guides</a></aside>
+<aside class="article-cta"><h2>Related guides</h2><ul><li><a href=\"/homedroid-root/guides/domains/">Use your own domain</a></li>
+<li><a href=\"/homedroid-root/guides/adguard/">Block ads on every device with AdGuard Home</a></li>
+<li><a href=\"/homedroid-root/guides/deploy/">Deploy a website or app from GitHub</a></li></ul><a href=\"/homedroid-root/guides/">All video guides</a></aside>
 </article>
 </main>
 <footer class="wrap">
 <div class="footer-top">
-<a class="brand" href="/">
-<img src="/img/homedroid-mark.svg" width="28" height="28" alt="">Homedroid</a>
+<a class="brand" href=\"/homedroid-root/">
+<img src=\"/homedroid-root/img/homedroid-mark.svg" width="28" height="28" alt="">Homedroid</a>
 <p>Built by <a href="https://github.com/sudiptacmd">Sudipta Goswami</a>.<br>For the phone that still has work to do.</p>
 </div>
 <nav aria-label="Footer">
-<a href="/guides/">Guides</a>
+<a href=\"/homedroid-root/guides/">Guides</a>
 <a href="https://github.com/sudiptacmd/homedroid">Source on GitHub</a>
 <a href="https://github.com/sudiptacmd/homedroid/releases/tag/v0.9.6.4-beta">0.9.6.4 release notes</a>
 <a href="https://github.com/sudiptacmd/homedroid/blob/main/LICENSE">GPL-3.0 license</a>
 <a href="https://github.com/sudiptacmd/homedroid/blob/main/THIRD_PARTY.md">Third-party credits</a>
-<a href="/dock/">Dock mode</a>
-<a href="/mail/">Mail server</a>
-<a href="/macropads/">MacroPads</a>
-<a href="/compare/">Phone vs Raspberry Pi</a>
-<a href="/llms.txt">llms.txt</a>
+<a href=\"/homedroid-root/dock/">Dock mode</a>
+<a href=\"/homedroid-root/mail/">Mail server</a>
+<a href=\"/homedroid-root/macropads/">MacroPads</a>
+<a href=\"/homedroid-root/compare/">Phone vs Raspberry Pi</a>
+<a href=\"/homedroid-root/llms.txt">llms.txt</a>
 </nav>
 <p class="fine">Last updated <time datetime="2026-11-30">30 November 2026</time> · 0.9.6.4-beta · Phone captures from an emulator; dashboard captures use demo data.</p>
 </footer>
