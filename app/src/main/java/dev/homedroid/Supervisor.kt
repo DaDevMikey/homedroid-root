@@ -15,7 +15,7 @@ import java.io.FileWriter
  * group. Signalling only the direct child isn't enough: proot ignores SIGTERM, and killing it
  * orphans the program it was tracing.
  */
-class Supervisor(private val paths: Paths, specs: List<Spec>) {
+class Supervisor(private val paths: Paths, specs: List<Spec>, private val fullRoot: Boolean = false) {
     enum class State { STARTING, RUNNING, BACKOFF, STOPPED }
 
     val daemons = specs.map { Daemon(it) }
@@ -62,14 +62,18 @@ class Supervisor(private val paths: Paths, specs: List<Spec>) {
             process?.takeIf { it.isAlive }?.destroyForcibly()
         }
 
-        /** Signals the daemon's process group; false if there's no group to signal. */
+        /** Signals the daemon's process group; falls back to `su` if the process is running as root. */
         private fun killGroup(signal: Int): Boolean {
             val id = pgid.takeIf { it > 0 } ?: return false
             return try {
                 Os.kill(-id, signal)
                 true
             } catch (_: ErrnoException) {
-                false
+                if (RootManager.isRootAvailable()) {
+                    RootManager.execRoot("kill -$signal -$id 2>/dev/null || kill -$signal $id 2>/dev/null || true", timeoutSec = 3).ok
+                } else {
+                    false
+                }
             }
         }
 
@@ -104,13 +108,21 @@ class Supervisor(private val paths: Paths, specs: List<Spec>) {
         }
 
         private fun runOnce(): Int {
-            val pb = ProcessBuilder(listOf(SETSID) + spec.command).directory(spec.workdir ?: paths.home).redirectErrorStream(true)
-            pb.environment().putAll(paths.env())
-            pb.environment().putAll(spec.env)
+            val env = paths.env() + spec.env
+            val workdir = spec.workdir ?: paths.home
+            val su = RootManager.suBinary()
+            val cmd = if (fullRoot && spec.command.firstOrNull() != su) {
+                RootManager.suCommand(RootCore.buildFullRootScript(spec.command, workdir.path, env))
+            } else {
+                spec.command
+            }
+            val pb = ProcessBuilder(listOf(SETSID) + cmd).directory(workdir).redirectErrorStream(true)
+            pb.environment().putAll(env)
             val p = pb.start()
             process = p
             // setsid execs in place, so the child's pid is also its process group id.
             pgid = pidOf(p)
+            RootManager.boostPid(pgid)
             if (stopping) signalStop()
             state = State.RUNNING
             p.outputStream.close()

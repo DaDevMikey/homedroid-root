@@ -56,7 +56,7 @@ class Paths(ctx: Context) {
      * ~/.mkshrc.
      */
     fun writeShellRc(alpineShell: String?, alpineRun: String?) {
-        val missing = "echo \"Alpine is not installed yet: install an app from the Apps screen.\""
+        val missing = "echo \"Alpine is not installed yet: install a module from the Modules screen.\""
         trimHistory()
         shellRc.writeText(
             "alias alpine='${alpineShell ?: missing}'\n" +
@@ -79,7 +79,7 @@ class Paths(ctx: Context) {
     fun env(): Map<String, String> = mapOf(
         "HOME" to home.path,
         "TMPDIR" to tmp.path,
-        "PATH" to "${bin.path}:/system/bin:/system/xbin",
+        "PATH" to "${bin.path}:/product/bin:/debug_ramdisk:/sbin:/vendor/bin:/system/bin:/system/xbin",
         "SHELL" to "/system/bin/sh",
         "ENV" to shellRc.path,
         "LANG" to "C.UTF-8",

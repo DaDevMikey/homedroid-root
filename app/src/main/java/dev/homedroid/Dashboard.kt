@@ -198,6 +198,7 @@ class Dashboard(private val ctx: Context) {
             seg.firstOrNull() == "ddns" -> ddns.handle(r, seg.drop(1))
             seg.firstOrNull() == "domains" -> domains.handle(r, seg.drop(1))
             seg.firstOrNull() == "firewall" -> firewall.handle(r, seg.drop(1))
+            seg.firstOrNull() == "root" -> rootRoute(r, seg.drop(1))
             seg.firstOrNull() == "ui" && seg.getOrNull(1) == "prefs" -> uiPrefs.handle(r, seg.drop(2))
             r.method == "GET" && seg == listOf("status") -> Response.json(status())
             // Everything the overview shows, in one request instead of four.
@@ -248,6 +249,120 @@ class Dashboard(private val ctx: Context) {
                 Updater.installUpload(ctx, r)?.let { Response.error(409, it) }
                     ?: Updater.error?.let { Response.error(400, it) } ?: Response.ok()
             else -> Response.error(404, "no such endpoint")
+        }
+    }
+
+    private fun rootRoute(r: Request, seg: List<String>): Response {
+        val body = if (r.method == "POST") r.json() else JSONObject()
+        return when {
+            r.method == "GET" && seg == listOf("status") -> Response.json(RootManager.statusJson(ctx))
+            r.method == "POST" && seg == listOf("refresh") -> {
+                RootManager.isRootAvailable(refresh = true)
+                Response.json(RootManager.statusJson(ctx))
+            }
+            r.method == "POST" && seg == listOf("mode") -> {
+                if (body.has("fullRootMode")) cfg.fullRootMode = body.optBoolean("fullRootMode", true)
+                if (body.has("useChroot")) cfg.useChroot = body.optBoolean("useChroot", true)
+                if (ServerService.running) ServerService.restart(ctx)
+                Response.json(RootManager.statusJson(ctx))
+            }
+            r.method == "POST" && seg == listOf("system") -> {
+                if (body.has("cpuGovernor")) {
+                    val res = RootManager.setCpuGovernor(body.optString("cpuGovernor").trim())
+                    if (!res.ok) return Response.error(400, res.output)
+                }
+                if (body.has("ipForward")) {
+                    val res = RootManager.setIpForward(body.optBoolean("ipForward"))
+                    if (!res.ok) return Response.error(500, res.output)
+                }
+                if (body.has("selinuxPermissive")) {
+                    val res = RootManager.setSelinuxPermissive(body.optBoolean("selinuxPermissive"))
+                    if (!res.ok) return Response.error(500, res.output)
+                }
+                Response.json(RootManager.statusJson(ctx))
+            }
+            r.method == "POST" && seg == listOf("power") -> {
+                if (body.has("minPct") || body.has("maxPct")) {
+                    val (lo, hi) = RootCore.normalizeThresholds(
+                        body.optInt("minPct", cfg.powerMinPct),
+                        body.optInt("maxPct", cfg.powerMaxPct),
+                    )
+                    cfg.powerMinPct = lo
+                    cfg.powerMaxPct = hi
+                }
+                if (body.has("enabled")) cfg.powerLimitEnabled = body.optBoolean("enabled")
+                if (body.has("bypassNow")) {
+                    val res = RootManager.setChargingBypass(body.optBoolean("bypassNow"))
+                    if (!res.ok) return Response.error(500, res.output)
+                } else if (cfg.powerLimitEnabled) {
+                    RootManager.enforcePowerThresholds(ctx)
+                } else if (RootManager.isRootAvailable()) {
+                    RootManager.setChargingBypass(false)
+                }
+                Response.json(RootManager.powerStatus(ctx))
+            }
+            r.method == "POST" && seg == listOf("ports") -> {
+                if (body.has("target")) cfg.privilegedPortsTarget = body.optString("target", "caddy")
+                if (body.has("enabled")) cfg.privilegedPortsEnabled = body.optBoolean("enabled")
+                val res = RootManager.applyPrivilegedPorts(ctx, cfg.privilegedPortsEnabled)
+                if (!res.ok && cfg.privilegedPortsEnabled) return Response.error(500, res.output)
+                Response.json(RootManager.statusJson(ctx))
+            }
+            r.method == "POST" && seg == listOf("antikill") -> {
+                val on = body.optBoolean("enabled", true)
+                cfg.antiKillEnabled = on
+                val res = if (on) RootManager.applyAntiKill(ctx) else { RootManager.releaseKernelWakelock(); RootManager.CmdResult(0, "") }
+                if (!res.ok && on) return Response.error(500, res.output)
+                Response.json(RootManager.statusJson(ctx))
+            }
+            r.method == "GET" && seg == listOf("storage") ->
+                Response.json(JSONObject().put("devices", org.json.JSONArray().apply { RootManager.listBlockDevices().forEach { put(it.toJson()) } }))
+            r.method == "POST" && seg == listOf("storage", "mount") -> {
+                val dev = body.optString("device").trim()
+                val name = body.optString("name").trim().ifEmpty { dev.removePrefix("/dev/block/") }
+                val fs = body.optString("fsType", "auto").trim()
+                val res = RootManager.mountBlockDevice(ctx, dev, name, fs)
+                if (!res.ok) return Response.error(400, res.output)
+                Response.json(JSONObject().put("devices", org.json.JSONArray().apply { RootManager.listBlockDevices().forEach { put(it.toJson()) } }))
+            }
+            r.method == "POST" && seg == listOf("storage", "unmount") -> {
+                val mp = body.optString("mountPoint").trim()
+                val res = RootManager.unmountBlockDevice(ctx, mp)
+                if (!res.ok) return Response.error(400, res.output)
+                Response.json(JSONObject().put("devices", org.json.JSONArray().apply { RootManager.listBlockDevices().forEach { put(it.toJson()) } }))
+            }
+            r.method == "POST" && seg == listOf("docker") -> {
+                when (body.optString("action")) {
+                    "install" -> {
+                        if (Jobs.running) return Response.error(409, "Another install job is running")
+                        val f = ServerService.submitJob {
+                            Jobs.begin("Installing Docker")
+                            val err = try {
+                                val rc = RootManager.installDocker(ctx, Jobs::line)
+                                if (rc == 0) {
+                                    cfg.dockerEnabled = true
+                                    ServerService.restart(ctx)
+                                    null
+                                } else {
+                                    "apk exited with $rc"
+                                }
+                            } catch (e: Exception) {
+                                e.message ?: e.toString()
+                            }
+                            Jobs.finish(err)
+                        }
+                        if (f == null) return Response.error(503, "Start the server first")
+                        Response.ok()
+                    }
+                    "toggle" -> {
+                        cfg.dockerEnabled = body.optBoolean("enabled", false)
+                        if (ServerService.running) ServerService.restart(ctx)
+                        Response.json(RootManager.dockerStatus(ctx))
+                    }
+                    else -> Response.error(400, "Unknown docker action")
+                }
+            }
+            else -> Response.error(404, "no such root endpoint")
         }
     }
 
@@ -302,6 +417,13 @@ class Dashboard(private val ctx: Context) {
             .put("ips", jsonArray(d.ips))
             .put("uptime", d.uptimeS)
             .put("running", ServerService.running)
+            .put("rootAvailable", RootManager.isRootAvailable())
+            .put("executionMode", when {
+                !RootManager.isRootAvailable() -> "proot"
+                cfg.fullRootMode -> "full-root"
+                cfg.useChroot -> "chroot"
+                else -> "proot"
+            })
             .put("version", ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName)
             .put("metrics", Metrics.sample(ctx))
             .put("node", JSONObject().put("id", cluster.state.id).put("name", cluster.name))

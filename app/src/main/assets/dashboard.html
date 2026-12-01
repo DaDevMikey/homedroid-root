@@ -1374,7 +1374,7 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
       <h2 style="margin-top:0">Built-in</h2>
       <div class="grid" id="modCore"></div>
       <div class="section-head">
-        <h2>Apps</h2>
+        <h2>Modules</h2>
         <div class="acts" id="modAppsActs"></div>
       </div>
       <div class="grid" id="modApps"></div>
@@ -1410,6 +1410,8 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
       <input type="file" id="apkPick" accept=".apk,application/vnd.android.package-archive" class="hidden">
       <h2>Connections</h2>
       <div class="card pad hint" id="settingsConnections"></div>
+      <h2>Root &amp; 24/7 Server Power</h2>
+      <div class="card pad ipcam-stack" id="rootBox"><div class="skeleton" style="width:45%"></div></div>
     </section>
 
     <section data-view="camera" class="hidden">
@@ -3835,6 +3837,68 @@ const ACT = {
     renderUpdate();
   },
   updUpload: () => $('#apkPick').click(),
+  async rootRefresh() { await api('root/refresh', {method: 'POST'}).catch(() => {}); renderRoot(); },
+  async rootFullMode(b) {
+    const on = b.dataset.on !== 'true';
+    try { await api('root/mode', {method: 'POST', body: {fullRootMode: on}}); toast(on ? 'Full Root (UID 0) enabled' : 'Full Root disabled'); renderRoot(); }
+    catch (e) { toast(e.message, true); }
+  },
+  async rootChroot(b) {
+    const on = b.dataset.on !== 'true';
+    try { await api('root/mode', {method: 'POST', body: {useChroot: on}}); toast(on ? 'Switched to native chroot' : 'Switched to proot'); renderRoot(); }
+    catch (e) { toast(e.message, true); }
+  },
+  async rootSystemSave() {
+    const cpuGovernor = $('#rootCpuGov')?.value;
+    const ipForward = !!$('#rootIpForward')?.checked;
+    const selinuxPermissive = !!$('#rootSelinuxPerm')?.checked;
+    const body = {ipForward, selinuxPermissive};
+    if (cpuGovernor) body.cpuGovernor = cpuGovernor;
+    try { await api('root/system', {method: 'POST', body}); toast('Kernel & system tuning applied'); renderRoot(); }
+    catch (e) { toast(e.message, true); }
+  },
+  async rootAntiKill(b) {
+    const on = b.dataset.on !== 'true';
+    try { await api('root/antikill', {method: 'POST', body: {enabled: on}}); toast(on ? 'Anti-kill hardening applied' : 'Kernel wakelock released'); renderRoot(); }
+    catch (e) { toast(e.message, true); }
+  },
+  async rootPowerSave() {
+    const minPct = Number($('#rootPowerMin')?.value || 50);
+    const maxPct = Number($('#rootPowerMax')?.value || 60);
+    const enabled = !!$('#rootPowerEnabled')?.checked;
+    try { await api('root/power', {method: 'POST', body: {enabled, minPct, maxPct}}); toast('24/7 Server Power updated'); renderRoot(); }
+    catch (e) { toast(e.message, true); }
+  },
+  async rootBypassNow(b) {
+    const bypassNow = b.dataset.on !== 'true';
+    try { await api('root/power', {method: 'POST', body: {bypassNow}}); toast(bypassNow ? 'Charging bypass active' : 'Charging resumed'); renderRoot(); }
+    catch (e) { toast(e.message, true); }
+  },
+  async rootPortsSave() {
+    const enabled = !!$('#rootPortsEnabled')?.checked;
+    const target = $('#rootPortsTarget')?.value || 'caddy';
+    try { await api('root/ports', {method: 'POST', body: {enabled, target}}); toast(enabled ? 'Ports 80/443 redirected' : 'Port redirects removed'); renderRoot(); }
+    catch (e) { toast(e.message, true); }
+  },
+  async rootMount(b) {
+    const device = b.dataset.dev, fsType = b.dataset.fs || 'auto';
+    const name = b.dataset.name || device.split('/').pop();
+    try { await api('root/storage/mount', {method: 'POST', body: {device, name, fsType}}); toast(`Mounted ${device} to /mnt/usb/${name}`); renderRoot(); }
+    catch (e) { toast(e.message, true); }
+  },
+  async rootUnmount(b) {
+    try { await api('root/storage/unmount', {method: 'POST', body: {mountPoint: b.dataset.mp}}); toast('Drive unmounted'); renderRoot(); }
+    catch (e) { toast(e.message, true); }
+  },
+  async rootDockerInstall() {
+    try { await api('root/docker', {method: 'POST', body: {action: 'install'}}); toast('Installing Docker in Alpine chroot…'); renderRoot(); }
+    catch (e) { toast(e.message, true); }
+  },
+  async rootDockerToggle(b) {
+    const enabled = b.dataset.on !== 'true';
+    try { await api('root/docker', {method: 'POST', body: {action: 'toggle', enabled}}); toast(enabled ? 'dockerd enabled' : 'dockerd disabled'); renderRoot(); }
+    catch (e) { toast(e.message, true); }
+  },
   tsSettings,
   tsLogin: () => run(api('tailscale/login', {method: 'POST'}), 'Asking Tailscale for a login link'),
   async tsLogout() {
@@ -4576,7 +4640,11 @@ async function renderOverview() {
   ovData = d; noteJob(d.modules.job);
   const s = d.status, mt = s.metrics;
   $('#sideDevice').textContent = `${s.model} · Android ${s.android}`;
-  setHTML($('#ovSub'), `${esc(s.model)} · Android ${esc(s.android)} · up ${ago(s.uptime)}`);
+  const modeLabel = s.executionMode === 'full-root' ? 'UID 0 · Full Root' : s.executionMode === 'chroot' ? 'UID 0 · Native chroot' : 'UID 0 · proot';
+  const rootPill = s.rootAvailable
+    ? `<span class="badge ${s.executionMode === 'proot' ? '' : 'ok'}" style="margin-left:8px">${modeLabel}</span>`
+    : `<span class="badge warn" style="margin-left:8px">Unrooted · proot</span>`;
+  setHTML($('#ovSub'), `${esc(s.model)} · Android ${esc(s.android)} · up ${ago(s.uptime)} ${rootPill}`);
   push('cpu', mt.cpu); push('rx', mt.rxBps); push('tx', mt.txBps);
   paintInspector(d); renderDash();
   await paintWidgets();
@@ -7328,8 +7396,90 @@ function cameraAction(path, opts, done) { return run(api(path, {method: 'POST', 
 let settingsLoaded = false;
 const settingsDirty = new Set();
 $('#settingsForm').oninput = e => { if (e.target.id) settingsDirty.add(e.target.id); };
+async function renderRoot() {
+  const box = $('#rootBox');
+  if (!box) return;
+  try {
+    const d = await api('root/status');
+    if (!d.rootAvailable) {
+      setHTML(box, `<div class="row"><span class="badge warn">Unrooted</span><div class="grow hint">No <code>su</code> access detected. Running in unprivileged <code>proot</code> mode.</div><button class="btn sm" type="button" data-act="rootRefresh">Re-check su</button></div>`);
+      return;
+    }
+    const p = d.power || {}, dk = d.docker || {}, sys = d.system || {}, caps = dk.capabilities || {}, devs = d.blockDevices || [];
+    const govOpts = (sys.availableGovernors || []).map(g => `<option value="${esc(g)}" ${g === sys.cpuGovernor ? 'selected' : ''}>${esc(g)}</option>`).join('');
+    const modeName = d.executionMode === 'full-root' ? 'Full Root (UID 0)' : d.executionMode === 'chroot' ? 'Native chroot' : 'proot';
+    const devRows = devs.length
+      ? devs.map(x => `<div class="row" style="padding:6px 0;border-top:1px solid var(--border)">
+          <div class="grow"><strong>${esc(x.device)}</strong> <span class="hint">${esc(x.fsType || 'unknown')} ${x.label ? '· ' + esc(x.label) : ''} ${x.sizeBytes ? '· ' + fmtBytes(x.sizeBytes) : ''}</span>
+          ${x.mountPoint ? `<div class="hint">Mounted at <code>${esc(x.mountPoint)}</code></div>` : ''}</div>
+          ${x.mountPoint
+            ? `<button class="btn sm danger" type="button" data-act="rootUnmount" data-mp="${esc(x.mountPoint)}">Unmount</button>`
+            : `<button class="btn sm" type="button" data-act="rootMount" data-dev="${esc(x.device)}" data-fs="${esc(x.fsType || 'auto')}" data-name="${esc(x.name)}">Mount</button>`}
+        </div>`).join('')
+      : `<div class="hint">No external <code>/dev/block/sd*</code> USB drives detected.</div>`;
+    const dockerCtrl = !caps.supported
+      ? `<span class="badge warn">Unsupported kernel</span> <span class="hint">Missing: ${esc((caps.missingRequired || []).join(', ') || 'config.gz')}</span>`
+      : !dk.installed
+        ? `<span class="badge ok">Kernel ready</span> <button class="btn sm primary" type="button" data-act="rootDockerInstall">Install Docker &amp; Compose</button>`
+        : `<span class="badge ${dk.running ? 'ok' : ''}">${dk.running ? 'dockerd running' : 'dockerd stopped'}</span>
+           <button class="btn sm ${dk.enabled ? '' : 'primary'}" type="button" data-act="rootDockerToggle" data-on="${dk.enabled}">${dk.enabled ? 'Disable dockerd' : 'Enable dockerd'}</button>`;
+    setHTML(box, `
+      <div class="row">
+        <span class="badge ok">UID 0 Root</span>
+        <span class="badge ${d.executionMode === 'proot' ? '' : 'ok'}">${modeName}</span>
+        <div class="grow"></div>
+        <button class="btn sm ${d.fullRootMode ? 'primary' : ''}" type="button" data-act="rootFullMode" data-on="${d.fullRootMode}">${d.fullRootMode ? 'Full Root: On' : 'Full Root: Off'}</button>
+        <button class="btn sm" type="button" data-act="rootChroot" data-on="${d.useChroot}">${d.useChroot ? 'Switch to proot' : 'Use native chroot'}</button>
+        <button class="btn sm" type="button" data-act="rootAntiKill" data-on="${d.antiKillEnabled}">${d.antiKillEnabled ? 'Anti-Kill: On' : 'Anti-Kill: Off'}</button>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:10px">
+        <div class="row">
+          <strong class="grow">Kernel &amp; System Tuning</strong>
+          ${govOpts ? `<label class="hint">CPU <select id="rootCpuGov" style="width:auto">${govOpts}</select></label>` : ''}
+          <label class="check"><input id="rootIpForward" type="checkbox" style="width:auto" ${sys.ipForward ? 'checked' : ''}> IP forward</label>
+          <label class="check"><input id="rootSelinuxPerm" type="checkbox" style="width:auto" ${sys.selinuxMode === 'Permissive' ? 'checked' : ''}> SELinux permissive (${esc(sys.selinuxMode || 'Unknown')})</label>
+          <button class="btn sm primary" type="button" data-act="rootSystemSave">Apply</button>
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:10px">
+        <div class="row" style="margin-bottom:6px">
+          <strong class="grow">24/7 Server Power</strong>
+          <span class="hint">${p.supported ? `Node: <code>${esc(p.node)}</code> · ${p.battery}% · ${Number(p.batteryTemp || 0).toFixed(1)}°C · ${p.currentMa} mA` : 'No sysfs charge node found'}</span>
+          ${p.supported ? `<span class="badge ${p.bypassActive ? 'ok' : ''}">${p.bypassActive ? 'Bypass active' : 'Normal charge'}</span>` : ''}
+        </div>
+        ${p.supported ? `<div class="row">
+          <label class="check"><input id="rootPowerEnabled" type="checkbox" style="width:auto" ${p.enabled ? 'checked' : ''}> Auto-limit</label>
+          <label class="hint">Min <input id="rootPowerMin" type="number" min="10" max="95" value="${p.minPct || 50}" style="width:64px">%</label>
+          <label class="hint">Max <input id="rootPowerMax" type="number" min="11" max="100" value="${p.maxPct || 60}" style="width:64px">%</label>
+          <button class="btn sm primary" type="button" data-act="rootPowerSave">Apply</button>
+          <button class="btn sm" type="button" data-act="rootBypassNow" data-on="${p.bypassActive}">${p.bypassActive ? 'Resume charge' : 'Bypass now'}</button>
+        </div>` : ''}
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:10px">
+        <div class="row">
+          <strong class="grow">Privileged Ports (80 / 443)</strong>
+          <label class="check"><input id="rootPortsEnabled" type="checkbox" style="width:auto" ${d.privilegedPortsEnabled ? 'checked' : ''}> Redirect via iptables</label>
+          <select id="rootPortsTarget" style="width:auto">
+            <option value="caddy" ${d.privilegedPortsTarget !== 'dashboard' ? 'selected' : ''}>Caddy (:8080)</option>
+            <option value="dashboard" ${d.privilegedPortsTarget === 'dashboard' ? 'selected' : ''}>Dashboard (:8800)</option>
+          </select>
+          <button class="btn sm primary" type="button" data-act="rootPortsSave">Apply</button>
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:10px">
+        <div class="row" style="margin-bottom:6px"><strong class="grow">Direct USB / Block Storage</strong><button class="btn sm" type="button" data-act="rootRefresh">Refresh</button></div>
+        ${devRows}
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:10px">
+        <div class="row"><strong class="grow">Docker (dockerd + Compose)</strong>${dockerCtrl}</div>
+      </div>
+    `);
+  } catch (e) { setHTML(box, `<div class="hint">${esc(e.message)}</div>`); }
+}
+
 async function renderSettings() {
   renderUpdate();
+  renderRoot();
   if (settingsLoaded) return;
   try {
     const data = await api('settings');

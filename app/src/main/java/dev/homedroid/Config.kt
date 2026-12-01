@@ -194,6 +194,51 @@ class Config(ctx: Context) {
         }
     val webPort: Int get() = 8080
 
+    // ---- Root & Server Hardening Settings ----
+
+    /** Run all daemons, terminal, and Alpine with full UID 0 root (`su`) when root is available. */
+    var fullRootMode: Boolean
+        get() = prefs.getBoolean("root_full_mode", true)
+        set(v) = prefs.edit().putBoolean("root_full_mode", v).apply()
+
+    /** Run Alpine & containers via native `/system/bin/chroot` (via `su`) instead of `proot` when root is available. */
+    var useChroot: Boolean
+        get() = prefs.getBoolean("root_use_chroot", true)
+        set(v) = prefs.edit().putBoolean("root_use_chroot", v).apply()
+
+    /** 24/7 Server Power: sysfs charging bypass between [powerMinPct] and [powerMaxPct]. */
+    var powerLimitEnabled: Boolean
+        get() = prefs.getBoolean("root_power_limit", false)
+        set(v) = prefs.edit().putBoolean("root_power_limit", v).apply()
+
+    var powerMinPct: Int
+        get() = prefs.getInt("root_power_min", 50).coerceIn(10, 95)
+        set(v) = prefs.edit().putInt("root_power_min", v.coerceIn(10, 95)).apply()
+
+    var powerMaxPct: Int
+        get() = prefs.getInt("root_power_max", 60).coerceIn(11, 100)
+        set(v) = prefs.edit().putInt("root_power_max", v.coerceIn(11, 100)).apply()
+
+    /** Redirect privileged ports 80/443 via `iptables -t nat` on startup. */
+    var privilegedPortsEnabled: Boolean
+        get() = prefs.getBoolean("root_privileged_ports", false)
+        set(v) = prefs.edit().putBoolean("root_privileged_ports", v).apply()
+
+    /** "caddy" (80->8080, 443->8443) or "dashboard" (80->8800, 443->8800). */
+    var privilegedPortsTarget: String
+        get() = prefs.getString("root_privileged_target", "caddy") ?: "caddy"
+        set(v) = prefs.edit().putString("root_privileged_target", if (v == "dashboard") "dashboard" else "caddy").apply()
+
+    /** Disable phantom process killer, set oom_score_adj -900, and acquire kernel wakelock. */
+    var antiKillEnabled: Boolean
+        get() = prefs.getBoolean("root_anti_kill", true)
+        set(v) = prefs.edit().putBoolean("root_anti_kill", v).apply()
+
+    /** Enable dockerd daemon inside native chroot when kernel supports namespaces + cgroups + overlayfs. */
+    var dockerEnabled: Boolean
+        get() = prefs.getBoolean("root_docker", false)
+        set(v) = prefs.edit().putBoolean("root_docker", v).apply()
+
     companion object {
         const val DEFAULT_SSH_PORT = 8022
 

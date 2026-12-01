@@ -70,19 +70,32 @@ enum class Icon {
                 Heart -> { p.moveTo(12f, 21f); p.cubicTo(-5f, 9f, 6f, -2f, 12f, 7f); p.cubicTo(18f, -2f, 29f, 9f, 12f, 21f) }
                 Search -> { circle(10f, 10f, 7f); line(15f, 15f, 21f, 21f) }
                 Minus -> line(5f, 12f, 19f, 12f)
-                Home -> { line(3f, 11f, 12f, 3.5f, 21f, 11f); line(5.5f, 9.5f, 5.5f, 20.5f, 18.5f, 20.5f, 18.5f, 9.5f); line(10f, 20.5f, 10f, 14.5f, 14f, 14.5f, 14f, 20.5f) }
-                Apps -> for (x in listOf(3.5f, 13.5f)) for (y in listOf(3.5f, 13.5f)) rr(x, y, x + 7f, y + 7f, 2f)
+                Home -> {
+                    p.moveTo(4f, 10.5f); p.lineTo(12f, 4f); p.lineTo(20f, 10.5f)
+                    p.lineTo(20f, 19.5f); p.quadTo(20f, 20.5f, 19f, 20.5f)
+                    p.lineTo(14.5f, 20.5f); p.lineTo(14.5f, 14.5f); p.lineTo(9.5f, 14.5f); p.lineTo(9.5f, 20.5f)
+                    p.lineTo(5f, 20.5f); p.quadTo(4f, 20.5f, 4f, 19.5f); p.close()
+                }
+                Apps -> for (x in listOf(3.5f, 13.5f)) for (y in listOf(3.5f, 13.5f)) rr(x, y, x + 7f, y + 7f, 2.2f)
                 Tune -> {
                     for (y in listOf(6f, 12f, 18f)) line(3.5f, y, 20.5f, y)
                     dot(9f, 6f, 2.4f); dot(15f, 12f, 2.4f); dot(8f, 18f, 2.4f)
                 }
                 Settings -> {
-                    circle(12f, 12f, 3f)
-                    circle(12f, 12f, 6.5f)
-                    for (k in 0 until 8) {
-                        val a = Math.toRadians(k * 45.0)
-                        line(12f + 6.5f * cos(a).toFloat(), 12f + 6.5f * sin(a).toFloat(), 12f + 9f * cos(a).toFloat(), 12f + 9f * sin(a).toFloat())
+                    circle(12f, 12f, 3.2f)
+                    for (k in 0 until 6) {
+                        val a0 = Math.toRadians(k * 60.0 - 12.0)
+                        val a1 = Math.toRadians(k * 60.0 + 12.0)
+                        val a2 = Math.toRadians(k * 60.0 + 24.0)
+                        val a3 = Math.toRadians((k + 1) * 60.0 - 24.0)
+                        val rOut = 9.5f; val rIn = 7.2f
+                        if (k == 0) p.moveTo(12f + rOut * cos(a0).toFloat(), 12f + rOut * sin(a0).toFloat())
+                        else p.lineTo(12f + rOut * cos(a0).toFloat(), 12f + rOut * sin(a0).toFloat())
+                        p.lineTo(12f + rOut * cos(a1).toFloat(), 12f + rOut * sin(a1).toFloat())
+                        p.lineTo(12f + rIn * cos(a2).toFloat(), 12f + rIn * sin(a2).toFloat())
+                        p.lineTo(12f + rIn * cos(a3).toFloat(), 12f + rIn * sin(a3).toFloat())
                     }
+                    p.close()
                 }
                 Power -> { p.addArc(oval(4f, 5f, 20f, 21f), -60f, 300f); line(12f, 3f, 12f, 12f) }
                 Battery -> { rr(3f, 7f, 18.5f, 17f, 2.5f); line(21f, 10.5f, 21f, 13.5f) }

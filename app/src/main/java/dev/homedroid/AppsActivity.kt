@@ -65,7 +65,7 @@ class AppsActivity : MobileActivity() {
         alpine = Alpine(this, paths)
         cfg = Config(this)
 
-        val page = design.page("Apps", "Apps", " ")
+        val page = design.page("Modules", "Modules", " ")
         subtitle = page.findViewWithTag("subtitle")
         design.topAction(Icon.Refresh, "Check for updates") { checkUpdates() }
         design.topAction(Icon.Logs, "Installation activity") { activitySheet() }
@@ -82,15 +82,15 @@ class AppsActivity : MobileActivity() {
         page.addView(updateAllBanner.view)
 
         val modules = design.group(page)
-        modules.item(design.listRow(Icon.Tune, "Modules & connections", "SSH, web hosting, tunnels, camera and AI") {
+        modules.item(design.listRow(Icon.Tune, "Core services & connections", "SSH, web hosting, tunnels, camera and AI") {
             DashboardActivity.open(this, "modules")
         }.view)
 
         page.addView(design.header("Library"))
         val seg = design.segmented(listOf("All", "Installed", "Available"), 0) { filter = it; refresh() }
         page.addView(seg.view, design.lp(bottom = Space.MD))
-        emptyInstalled = design.state(Icon.Apps, "No apps installed yet", "Pick one from the library to get started. Installs run in the background.",
-            "Show all apps") { seg.select(0, notify = true) }
+        emptyInstalled = design.state(Icon.Apps, "No modules installed yet", "Pick one from the library to get started. Installs run in the background.",
+            "Show all modules") { seg.select(0, notify = true) }
         page.addView(emptyInstalled)
         apps.catalog.forEachIndexed { i, app -> page.addView(card(app, i)) }
         if (savedInstanceState == null) design.enter(page)

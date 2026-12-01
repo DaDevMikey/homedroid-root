@@ -32,6 +32,7 @@ class MainActivity : MobileActivity() {
     private lateinit var hero: LinearLayout
     private lateinit var heroBg: GradientDrawable
     private lateinit var status: MobileUi.Pill
+    private lateinit var rootStatusPill: MobileUi.Pill
     private lateinit var phone: TextView
     private lateinit var summary: TextView
     private lateinit var toggle: UiButton
@@ -146,6 +147,12 @@ class MainActivity : MobileActivity() {
         val top = design.row()
         status = design.pill("Offline", Tone.Neutral)
         top.addView(status.view, design.lp(-2, -2))
+        rootStatusPill = design.pill("Checking root…", Tone.Neutral).apply {
+            view.isClickable = true
+            view.isFocusable = true
+            view.setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+        }
+        top.addView(rootStatusPill.view, design.lp(-2, -2, start = Space.XS))
         val name = runCatching { android.provider.Settings.Global.getString(contentResolver, android.provider.Settings.Global.DEVICE_NAME) }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
         phone = design.text(name, TypeStyle.BodySmall, p.onSurfaceVariant).apply {
@@ -439,11 +446,18 @@ class MainActivity : MobileActivity() {
             ServerService.active -> status.set("Starting", Tone.Warning)
             else -> status.set("Offline", Tone.Neutral)
         }
+        val rooted = RootManager.isRootAvailable()
+        when {
+            rooted && cfg.fullRootMode -> rootStatusPill.set("UID 0 · Full Root", Tone.Success)
+            rooted && cfg.useChroot -> rootStatusPill.set("UID 0 · chroot", Tone.Success)
+            rooted -> rootStatusPill.set("UID 0 · proot", Tone.Primary)
+            else -> rootStatusPill.set("Unrooted · proot", Tone.Warning)
+        }
         summary.setTextIfChanged(when {
             online && daemons.isEmpty() -> "No services enabled"
             online -> "$running of ${daemons.size} services" + if (trouble > 0) " · $trouble retrying" else ""
             ServerService.active -> "Preparing services…"
-            else -> "Apps and connections are off"
+            else -> "Modules and connections are off"
         })
         toggle.setTextIfChanged(if (ServerService.active) "Stop server" else "Start server")
         paintHero(ServerService.active)

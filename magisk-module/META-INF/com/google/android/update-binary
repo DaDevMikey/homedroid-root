@@ -1,0 +1,28 @@
+#!/sbin/sh
+#################
+# Initialization
+#################
+umask 022
+ui_print() { echo "$1"; }
+OUTFD=$2
+ZIPFILE=$3
+
+if [ -f /data/adb/magisk/util_functions.sh ]; then
+  . /data/adb/magisk/util_functions.sh
+elif [ -f /data/adb/ksu/bin/busybox ]; then
+  ui_print "- Installing Homedroid Root Companion for KernelSU"
+fi
+
+# Standard Magisk/KSU extraction is handled by the manager; this script is for recovery/legacy fallback.
+require_new_magisk() {
+  ui_print "*******************************"
+  ui_print " Please install Magisk v20.4+ or KernelSU!"
+  ui_print "*******************************"
+  exit 1
+}
+
+mount /data 2>/dev/null
+[ -f /data/adb/magisk/util_functions.sh ] || exit 0
+. /data/adb/magisk/util_functions.sh
+install_module
+exit 0

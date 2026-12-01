@@ -21,6 +21,18 @@ class SettingsActivity : MobileActivity() {
     private lateinit var burnIn: MobileUi.SwitchRow
     private lateinit var standbyAfter: MobileUi.ListRow
     private lateinit var autostart: MobileUi.SwitchRow
+    private lateinit var rootStatus: MobileUi.ListRow
+    private lateinit var rootPill: MobileUi.Pill
+    private lateinit var fullRootMode: MobileUi.SwitchRow
+    private lateinit var useChroot: MobileUi.SwitchRow
+    private lateinit var cpuGov: MobileUi.ListRow
+    private lateinit var ipForward: MobileUi.SwitchRow
+    private lateinit var selinuxPermissive: MobileUi.SwitchRow
+    private lateinit var powerLimit: MobileUi.SwitchRow
+    private lateinit var powerRange: MobileUi.ListRow
+    private lateinit var privilegedPorts: MobileUi.SwitchRow
+    private lateinit var antiKill: MobileUi.SwitchRow
+    private lateinit var dockerToggle: MobileUi.SwitchRow
     private lateinit var ssh: MobileUi.SwitchRow
     private lateinit var sshPort: MobileUi.ListRow
     private lateinit var web: MobileUi.SwitchRow
@@ -82,6 +94,117 @@ class SettingsActivity : MobileActivity() {
         val server = design.group(page, "Server")
         autostart = design.switchRow(Icon.Power, "Start on boot", "Bring the server back when this phone restarts", cfg.autostart) { cfg.autostart = it }
         server.item(autostart.view)
+
+        // Root & Server Power
+        val rootGroup = design.group(page, "Root & Server Power", "KernelSU / Magisk UID 0 features. Requires root access.")
+        rootStatus = design.listRow(Icon.Shield, "Root access", "Tap to re-check su permissions") {
+            Thread {
+                val ok = RootManager.isRootAvailable(refresh = true)
+                ui.post {
+                    bind()
+                    design.snackbar(if (ok) "Root access granted (uid=0)" else "Root not available; using unprivileged proot")
+                }
+            }.start()
+        }
+        rootPill = design.pill()
+        rootStatus.end.addView(rootPill.view, 0, design.lp(-2, -2, start = Space.SM))
+        rootGroup.item(rootStatus.view)
+
+        fullRootMode = design.switchRow(Icon.Shield, "Full Root mode (UID 0)", "Run all daemons, terminal, and modules as root", cfg.fullRootMode) {
+            cfg.fullRootMode = it; applyServices(); bind()
+        }
+        rootGroup.item(fullRootMode.view)
+
+        useChroot = design.switchRow(Icon.Terminal, "Native chroot", "Replace proot with /system/bin/chroot via su", cfg.useChroot) {
+            cfg.useChroot = it; applyServices(); bind()
+        }
+        rootGroup.item(useChroot.view)
+
+        cpuGov = design.listRow(Icon.Cpu, "CPU governor", "Scale CPU frequency policy across all cores") {
+            Thread {
+                val sys = RootManager.systemTuningStatus()
+                val arr = sys.optJSONArray("availableGovernors") ?: org.json.JSONArray()
+                val govs = (0 until arr.length()).map { arr.getString(it) }
+                val cur = sys.optString("cpuGovernor", "")
+                ui.post {
+                    if (govs.isEmpty()) {
+                        design.snackbar("No cpufreq governors exposed by kernel")
+                    } else {
+                        design.choose("CPU governor", govs.map { it to null }, govs.indexOf(cur)) { i ->
+                            Thread {
+                                RootManager.setCpuGovernor(govs[i])
+                                ui.post { bind(); design.snackbar("CPU governor set to ${govs[i]}") }
+                            }.start()
+                        }
+                    }
+                }
+            }.start()
+        }
+        rootGroup.item(cpuGov.view)
+
+        ipForward = design.switchRow(Icon.Network, "IP forwarding", "Enable kernel IPv4/IPv6 forwarding for Docker & Tailscale", false) { on ->
+            Thread {
+                val res = RootManager.setIpForward(on)
+                ui.post { bind(); if (!res.ok) design.snackbar("ip_forward failed: ${res.output}") }
+            }.start()
+        }
+        rootGroup.item(ipForward.view)
+
+        selinuxPermissive = design.switchRow(Icon.Lock, "SELinux permissive", "Set SELinux to Permissive for Docker/cgroups/raw sockets", false) { on ->
+            Thread {
+                val res = RootManager.setSelinuxPermissive(on)
+                ui.post { bind(); if (!res.ok) design.snackbar("setenforce failed: ${res.output}") }
+            }.start()
+        }
+        rootGroup.item(selinuxPermissive.view)
+
+        powerLimit = design.switchRow(Icon.Bolt, "24/7 Server Power", "Bypass battery charging via sysfs when plugged in", cfg.powerLimitEnabled) { on ->
+            cfg.powerLimitEnabled = on
+            Thread {
+                if (on) RootManager.enforcePowerThresholds(this) else RootManager.setChargingBypass(false)
+                ui.post { bind() }
+            }.start()
+        }
+        rootGroup.item(powerLimit.view)
+
+        val powerRanges = listOf(40 to 50, 45 to 55, 50 to 60, 60 to 70, 70 to 80)
+        powerRange = design.listRow(Icon.Battery, "Charge thresholds", "Keep battery between min and max %") {
+            val cur = powerRanges.indexOfFirst { it.first == cfg.powerMinPct && it.second == cfg.powerMaxPct }
+            design.choose("Charge thresholds", powerRanges.map { "${it.first}% – ${it.second}%" to null }, cur) { i ->
+                cfg.powerMinPct = powerRanges[i].first
+                cfg.powerMaxPct = powerRanges[i].second
+                Thread { RootManager.enforcePowerThresholds(this); ui.post { bind() } }.start()
+            }
+        }
+        rootGroup.item(powerRange.view)
+
+        privilegedPorts = design.switchRow(Icon.Globe, "Ports 80 & 443", "Redirect 80/443 via iptables NAT for .local domains", cfg.privilegedPortsEnabled) { on ->
+            cfg.privilegedPortsEnabled = on
+            Thread {
+                val res = RootManager.applyPrivilegedPorts(this, on)
+                ui.post {
+                    bind()
+                    if (!res.ok && on) design.snackbar("iptables failed: ${res.output}")
+                }
+            }.start()
+        }
+        rootGroup.item(privilegedPorts.view)
+
+        antiKill = design.switchRow(Icon.Lock, "Anti-Kill & Freecess", "Disable phantom process killer, oom_score_adj -900, wakelock", cfg.antiKillEnabled) { on ->
+            cfg.antiKillEnabled = on
+            Thread {
+                if (on) RootManager.applyAntiKill(this) else RootManager.releaseKernelWakelock()
+                ui.post { bind() }
+            }.start()
+        }
+        rootGroup.item(antiKill.view)
+
+        dockerToggle = design.switchRow(Icon.Layers, "Docker daemon", "Run dockerd inside native chroot", cfg.dockerEnabled) { on ->
+            cfg.dockerEnabled = on
+            applyServices()
+            bind()
+        }
+        rootGroup.item(dockerToggle.view)
 
         // Services & connections
         val services = design.group(page, "Services & connections", "Changes restart services that are running.")
@@ -192,6 +315,41 @@ class SettingsActivity : MobileActivity() {
         standbyAfter.setVisible(cfg.burnInProtection)
         standbyAfter.setValue(if (cfg.standbyMinutes == 1) "1 min" else "${cfg.standbyMinutes} min")
         autostart.set(cfg.autostart, animate = false)
+        val rootOk = RootManager.isRootAvailable()
+        rootPill.set(if (rootOk) "Rooted" else "Unrooted", if (rootOk) Tone.Success else Tone.Neutral)
+        fullRootMode.set(cfg.fullRootMode, animate = false)
+        fullRootMode.setEnabled(rootOk)
+        useChroot.set(cfg.useChroot, animate = false)
+        useChroot.setEnabled(rootOk)
+        cpuGov.setEnabled(rootOk)
+        ipForward.setEnabled(rootOk)
+        selinuxPermissive.setEnabled(rootOk)
+        if (rootOk) {
+            Thread {
+                val sys = RootManager.systemTuningStatus()
+                val gov = sys.optString("cpuGovernor", "").ifEmpty { "Default" }
+                val fwd = sys.optBoolean("ipForward", false)
+                val sel = sys.optString("selinuxMode", "Unknown")
+                ui.post {
+                    if (!isFinishing && !isDestroyed) {
+                        cpuGov.setValue(gov)
+                        ipForward.set(fwd, animate = false)
+                        selinuxPermissive.set(sel == "Permissive", animate = false)
+                        selinuxPermissive.row.setSupporting("Current: $sel")
+                    }
+                }
+            }.start()
+        }
+        powerLimit.set(cfg.powerLimitEnabled, animate = false)
+        powerLimit.setEnabled(rootOk)
+        powerRange.setVisible(cfg.powerLimitEnabled)
+        powerRange.setValue("${cfg.powerMinPct}% – ${cfg.powerMaxPct}%")
+        privilegedPorts.set(cfg.privilegedPortsEnabled, animate = false)
+        privilegedPorts.setEnabled(rootOk)
+        antiKill.set(cfg.antiKillEnabled, animate = false)
+        antiKill.setEnabled(rootOk)
+        dockerToggle.set(cfg.dockerEnabled, animate = false)
+        dockerToggle.setEnabled(rootOk)
         ssh.set(cfg.sshEnabled, animate = false)
         ssh.row.setSupporting("Secure shell and file transfers · port ${cfg.sshPort}")
         sshPort.setValue(cfg.sshPort.toString())

@@ -456,6 +456,58 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
       if (method === 'POST' && s[2] === 'redeploy') { const d = need(p.deploys.find(x => x.id === s[1])); return send(res, job(p, `Deploying ${d.name}`, () => { d.commit = F.hex(40); d.error = null; F.bump(p, 'deploy-' + d.id); })); }
       if (method === 'DELETE' && s.length === 2) { need(p.deploys.find(x => x.id === s[1])); p.deploys = p.deploys.filter(x => x.id !== s[1]); return send(res, ok); }
     }
+    if (s[0] === 'root') {
+      if (!p.root) p.root = {
+        rootAvailable: true, fullRootMode: true, executionMode: 'full-root', useChroot: true, antiKillEnabled: true,
+        privilegedPortsEnabled: false, privilegedPortsTarget: 'caddy', alpineInstalled: true,
+        power: {rootAvailable: true, supported: true, node: 'batt_slate_mode', nodePath: '/sys/class/power_supply/battery/batt_slate_mode', bypassActive: false, enabled: false, minPct: 50, maxPct: 60, battery: 78, batteryTemp: 31.2, charging: true, currentMa: 450},
+        docker: {capabilities: {supported: true, configAvailable: true, flags: {CONFIG_NAMESPACES: true, CONFIG_CGROUPS: true, CONFIG_OVERLAY_FS: true}, missingRequired: []}, installed: false, running: false, enabled: false},
+        system: {cpuGovernor: 'schedutil', availableGovernors: ['schedutil', 'performance', 'powersave'], ipForward: false, selinuxMode: 'Enforcing'},
+        blockDevices: [{device: '/dev/block/sdf1', name: 'sdf1', fsType: 'ext4', label: 'media', mountPoint: null, sizeBytes: 128000000000, removable: true}],
+      };
+      if (method === 'GET' && s[1] === 'status') return send(res, p.root);
+      if (method === 'POST' && s[1] === 'refresh') return send(res, p.root);
+      if (method === 'POST' && s[1] === 'mode') {
+        if ('fullRootMode' in b) p.root.fullRootMode = !!b.fullRootMode;
+        if ('useChroot' in b) p.root.useChroot = !!b.useChroot;
+        p.root.executionMode = p.root.fullRootMode ? 'full-root' : p.root.useChroot ? 'chroot' : 'proot';
+        return send(res, p.root);
+      }
+      if (method === 'POST' && s[1] === 'system') {
+        if (b.cpuGovernor) p.root.system.cpuGovernor = b.cpuGovernor;
+        if ('ipForward' in b) p.root.system.ipForward = !!b.ipForward;
+        if ('selinuxPermissive' in b) p.root.system.selinuxMode = b.selinuxPermissive ? 'Permissive' : 'Enforcing';
+        return send(res, p.root);
+      }
+      if (method === 'POST' && s[1] === 'antikill') { p.root.antiKillEnabled = !!b.enabled; return send(res, p.root); }
+      if (method === 'POST' && s[1] === 'power') {
+        if ('enabled' in b) p.root.power.enabled = !!b.enabled;
+        if ('minPct' in b) p.root.power.minPct = b.minPct;
+        if ('maxPct' in b) p.root.power.maxPct = b.maxPct;
+        if ('bypassNow' in b) p.root.power.bypassActive = !!b.bypassNow;
+        return send(res, p.root.power);
+      }
+      if (method === 'POST' && s[1] === 'ports') {
+        if ('enabled' in b) p.root.privilegedPortsEnabled = !!b.enabled;
+        if ('target' in b) p.root.privilegedPortsTarget = b.target;
+        return send(res, p.root);
+      }
+      if (method === 'GET' && s[1] === 'storage') return send(res, {devices: p.root.blockDevices});
+      if (method === 'POST' && s[1] === 'storage' && s[2] === 'mount') {
+        const d = need(p.root.blockDevices.find(x => x.device === b.device), 'Unknown device');
+        d.mountPoint = `/mnt/homedroid-usb/${b.name || d.name}`;
+        return send(res, {devices: p.root.blockDevices});
+      }
+      if (method === 'POST' && s[1] === 'storage' && s[2] === 'unmount') {
+        const d = need(p.root.blockDevices.find(x => x.mountPoint === b.mountPoint), 'Not mounted');
+        d.mountPoint = null;
+        return send(res, {devices: p.root.blockDevices});
+      }
+      if (method === 'POST' && s[1] === 'docker') {
+        if (b.action === 'install') { job(p, 'Installing Docker', () => { p.root.docker.installed = true; p.root.docker.enabled = true; p.root.docker.running = true; }); return send(res, ok); }
+        if (b.action === 'toggle') { p.root.docker.enabled = !!b.enabled; p.root.docker.running = !!b.enabled; return send(res, p.root.docker); }
+      }
+    }
     if (s[0] === 'ssh' && s.length === 2 && ['keys', 'sessions', 'history'].includes(s[1])) {
       const key = s[1];
       if (method === 'GET') return send(res, p.ssh[key]);

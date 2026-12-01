@@ -21,10 +21,41 @@ class Alpine(private val ctx: Context, private val paths: Paths) {
 
     val installed get() = File(root, "etc/alpine-release").exists()
 
+    val isChrootActive: Boolean
+        get() = Config(ctx).useChroot && RootManager.isRootAvailable()
+
     /**
-     * Arguments to run [argv] as (fake) root inside Alpine, or inside another [rootfs] such as
-     * a pulled container image. Pair with [processEnv]. [binds] maps host folders onto guest
-     * paths; [sysvipc] emulates System V IPC, which Android kernels lack (PostgreSQL needs it).
+     * Collects all host->guest bind mounts needed for [rootfs].
+     */
+    private fun collectBinds(
+        binds: List<Pair<String, String>>,
+        rootfs: File,
+        forChroot: Boolean,
+    ): List<Pair<String, String>> = buildList {
+        for (bind in BINDS) add(bind to bind)
+        if (forChroot && File("/dev/pts").exists()) add("/dev/pts" to "/dev/pts")
+        if (!forChroot) {
+            // Android hides these from unrooted apps; proot bind-mounts plausible stand-ins.
+            for (name in FAKE_PROC.keys + "meminfo") add(File(meta, "proc/$name").path to "/proc/$name")
+        }
+        add(paths.home.path to "/mnt/homedroid")
+        if (forChroot && File("/mnt/homedroid-usb").exists()) {
+            add("/mnt/homedroid-usb" to "/mnt/usb")
+        }
+        // Android's own userland, so bionic programs (the MediaCodec FFmpeg) run in Alpine too.
+        if (rootfs == root) {
+            for (dir in ANDROID_DIRS) if (File(dir).exists()) add(dir to dir)
+            if (File(LINKER_CONFIG).canRead()) add(LINKER_CONFIG to LINKER_CONFIG)
+            add(paths.libDir.path to paths.libDir.path)
+        }
+        if (Storage.hasAccess(ctx)) for (v in Storage.volumes(ctx)) add(v.root.path to v.root.path)
+        addAll(binds)
+    }
+
+    /**
+     * Arguments to run [argv] as root inside Alpine (or another [rootfs] such as a pulled
+     * container image). Uses native `/system/bin/chroot` via `su` when root is available and
+     * enabled, falling back to `proot` otherwise.
      */
     fun command(
         argv: List<String>,
@@ -34,33 +65,34 @@ class Alpine(private val ctx: Context, private val paths: Paths) {
         workdir: String = "/root",
         baseEnv: Map<String, String> = BASE_ENV,
         sysvipc: Boolean = false,
-    ): List<String> = buildList {
-        add(paths.exe("proot"))
-        addAll(listOf("-0", "--link2symlink", "--kill-on-exit", "-r", rootfs.path, "-w", workdir))
-        if (sysvipc) add("--sysvipc")
-        for (bind in BINDS) addAll(listOf("-b", bind))
-        // Android hides these from apps; programs that read them get plausible stand-ins.
-        for (name in FAKE_PROC.keys + "meminfo") addAll(listOf("-b", "${File(meta, "proc/$name").path}:/proc/$name"))
-        addAll(listOf("-b", "${paths.home.path}:/mnt/homedroid"))
-        // Android's own userland, so bionic programs (the MediaCodec FFmpeg) run in Alpine
-        // too. The lib dir keeps its real path: the linker picks its namespace from it. Not in
-        // images: they may mount their own data at /data, where the lib dir would appear.
-        if (rootfs == root) {
-            for (dir in ANDROID_DIRS) if (File(dir).exists()) addAll(listOf("-b", dir))
-            if (File(LINKER_CONFIG).canRead()) addAll(listOf("-b", LINKER_CONFIG))
-            addAll(listOf("-b", paths.libDir.path))
+    ): List<String> {
+        if (isChrootActive) {
+            val allBinds = collectBinds(binds, rootfs, forChroot = true)
+            val script = RootCore.buildChrootScript(
+                rootfs = rootfs.path,
+                workdir = workdir,
+                binds = allBinds,
+                env = baseEnv + env,
+                argv = argv,
+            )
+            return RootManager.suCommand(script)
         }
-        // With storage access, every volume shows up at its usual /storage/... path.
-        if (Storage.hasAccess(ctx)) for (v in Storage.volumes(ctx)) addAll(listOf("-b", v.root.path))
-        for ((host, guest) in binds) addAll(listOf("-b", "$host:$guest"))
-        add("/usr/bin/env")
-        add("-i")
-        for ((k, v) in baseEnv + env) add("$k=$v")
-        addAll(argv)
+        return buildList {
+            add(paths.exe("proot"))
+            addAll(listOf("-0", "--link2symlink", "--kill-on-exit", "-r", rootfs.path, "-w", workdir))
+            if (sysvipc) add("--sysvipc")
+            for ((src, dst) in collectBinds(binds, rootfs, forChroot = false)) {
+                addAll(listOf("-b", if (src == dst) src else "$src:$dst"))
+            }
+            add("/usr/bin/env")
+            add("-i")
+            for ((k, v) in baseEnv + env) add("$k=$v")
+            addAll(argv)
+        }
     }
 
-    /** Environment for the proot process itself. */
-    fun processEnv(): Map<String, String> = buildMap {
+    /** Environment for the proot process itself (empty in native chroot mode). */
+    fun processEnv(): Map<String, String> = if (isChrootActive) emptyMap() else buildMap {
         put("PROOT_LOADER", paths.exe("proot-loader"))
         File(paths.exe("proot-loader32")).takeIf { it.exists() }?.let { put("PROOT_LOADER_32", it.path) }
         put("PROOT_TMP_DIR", paths.tmp.path)
@@ -76,6 +108,17 @@ class Alpine(private val ctx: Context, private val paths: Paths) {
      * env would mistake for another NAME=VALUE pair.
      */
     fun shellPrefix(argv: List<String> = emptyList()): String {
+        if (isChrootActive) {
+            val args = argv.ifEmpty { listOf("/bin/sh", "-l") }
+            val script = RootCore.buildChrootScript(
+                rootfs = root.path,
+                workdir = "/root",
+                binds = collectBinds(emptyList(), root, forChroot = true),
+                env = BASE_ENV,
+                argv = args,
+            )
+            return "su -c " + RootCore.shellEscape(script)
+        }
         val env = processEnv().entries.joinToString(" ") { "${it.key}=${it.value}" }
         return "$env " + command(argv).joinToString(" ")
     }
@@ -270,9 +313,18 @@ class Alpine(private val ctx: Context, private val paths: Paths) {
     }
 
     // rm(1) rather than File.deleteRecursively(), which would follow the rootfs's absolute
-    // symlinks out into the host filesystem.
+    // symlinks out into the host filesystem. Unmount any chroot bind mounts first so host
+    // directories (/dev, /proc, /storage) are never touched.
     private fun removeTree(dir: File) {
-        if (dir.exists()) exec(listOf("/system/bin/rm", "-rf", dir.path))
+        if (!dir.exists()) return
+        if (RootManager.isRootAvailable()) {
+            RootManager.execRoot(
+                RootCore.buildUnmountScript(dir.path) + "rm -rf " + RootCore.shellEscape(dir.path),
+                timeoutSec = 30,
+            )
+        } else {
+            exec(listOf("/system/bin/rm", "-rf", dir.path))
+        }
     }
 
     companion object {

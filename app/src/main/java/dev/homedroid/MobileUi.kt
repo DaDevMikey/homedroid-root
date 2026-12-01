@@ -293,7 +293,7 @@ class MobileUi(val activity: Activity) {
         }
 
         if (selected != null) {
-            val tabs = listOf(Triple("Overview", Icon.Home, MainActivity::class.java), Triple("Apps", Icon.Apps, AppsActivity::class.java),
+            val tabs = listOf(Triple("Overview", Icon.Home, MainActivity::class.java), Triple("Modules", Icon.Apps, AppsActivity::class.java),
                 Triple("Settings", Icon.Settings, SettingsActivity::class.java))
             val bar = row().apply { setBackgroundColor(p.surfaceContainer); setPadding(dp(8), dp(4), dp(8), dp(4)) }
             for ((name, icon, target) in tabs) {

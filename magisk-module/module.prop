@@ -1,0 +1,6 @@
+id=homedroid_root
+name=Homedroid Root Companion
+version=v1.0.0
+versionCode=1
+author=DaDevMikey
+description=Early-boot anti-kill hardening, phantom process killer disable, and root environment helper for Homedroid Root.

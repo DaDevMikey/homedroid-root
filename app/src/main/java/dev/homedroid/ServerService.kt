@@ -165,6 +165,8 @@ class ServerService : Service() {
         scheduler.scheduleWithFixedDelay({ runCatching { DeployOps(this, Paths(this)).refreshBalancer() } }, 1, AUTO_DEPLOY_MINUTES, TimeUnit.MINUTES)
         // Home-screen widgets, if any are placed. A failure must not cancel the schedule.
         scheduler.scheduleWithFixedDelay({ runCatching { StatusWidget.refresh(this) } }, 5, 60, TimeUnit.SECONDS)
+        // 24/7 Server Power: enforce battery min/max charging thresholds via sysfs.
+        scheduler.scheduleWithFixedDelay({ runCatching { RootManager.enforcePowerThresholds(this) } }, 10, 30, TimeUnit.SECONDS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -212,6 +214,10 @@ class ServerService : Service() {
         scheduler.shutdownNow()
         CameraService.stop(this)
         dashboard?.stop()
+        runCatching { RootManager.releaseKernelWakelock() }
+        if (Config(this).privilegedPortsEnabled) {
+            runCatching { RootManager.applyPrivilegedPorts(this, false) }
+        }
         val app = applicationContext
         Thread({ runCatching { StatusWidget.refresh(app) } }, "widget").start()
         wifiLock?.release()
@@ -232,7 +238,11 @@ class ServerService : Service() {
         if (alpine.installed) paths.writeShellRc(alpine.shellCommand(), alpine.shellPrefix())
         else paths.writeShellRc(null, null)
         val cfg = Config(this)
-        supervisor = Supervisor(paths, Services.enabled(this, paths, cfg)).also { it.start() }
+        if (cfg.antiKillEnabled) runCatching { RootManager.applyAntiKill(this) }
+        if (cfg.privilegedPortsEnabled) runCatching { RootManager.applyPrivilegedPorts(this, true) }
+        if (cfg.powerLimitEnabled) runCatching { RootManager.enforcePowerThresholds(this) }
+        val fullRoot = cfg.fullRootMode && RootManager.isRootAvailable()
+        supervisor = Supervisor(paths, Services.enabled(this, paths, cfg), fullRoot = fullRoot).also { it.start() }
         // tailscaled keeps its own state, but settings changed while it was off still need applying.
         if (cfg.tailscaleEnabled) Thread({ Tailscale(paths, cfg).apply() }, "tailscale-up").apply { isDaemon = true; start() }
     }
