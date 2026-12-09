@@ -55,16 +55,70 @@ class Paths(ctx: Context) {
      * a shell inside Alpine, keeps a history of typed commands, then sources the user's own
      * ~/.mkshrc.
      */
+    /** Unlinks any existing file/symlink (even root-owned in app dir) before writing. */
+    private fun writeManagedFile(file: File, content: String, executable: Boolean = false) {
+        file.parentFile?.mkdirs()
+        file.delete()
+        try {
+            file.writeText(content)
+            if (executable) file.setExecutable(true, false)
+        } catch (_: Exception) {
+            if (RootManager.isRootAvailable()) {
+                val p = RootCore.shellEscape(file.path)
+                val mode = if (executable) "755" else "644"
+                RootManager.execRoot("rm -f $p && printf %s ${RootCore.shellEscape(content)} > $p && chmod $mode $p")
+            }
+        }
+    }
+
     fun writeShellRc(alpineShell: String?, alpineRun: String?) {
         val missing = "echo \"Alpine is not installed yet: install a module from the Modules screen.\""
+        val alpineBin = File(bin, "alpine")
+        val prootBin = File(bin, "proot")
+        val alpinePath = File(root, "alpine").path
+        val chrootWrapper = """
+            #!/system/bin/sh
+            ALPINE=${RootCore.shellEscape(alpinePath)}
+            mountpoint -q "${'$'}ALPINE/proc" || mount -t proc proc "${'$'}ALPINE/proc"
+            mountpoint -q "${'$'}ALPINE/sys"  || mount -t sysfs sysfs "${'$'}ALPINE/sys"
+            mkdir -p "${'$'}ALPINE/dev/pts"
+            mountpoint -q "${'$'}ALPINE/dev/pts" || mount -t devpts devpts "${'$'}ALPINE/dev/pts"
+            [ -e "${'$'}ALPINE/dev/null" ]    || mknod -m 666 "${'$'}ALPINE/dev/null" c 1 3
+            [ -e "${'$'}ALPINE/dev/zero" ]    || mknod -m 666 "${'$'}ALPINE/dev/zero" c 1 5
+            [ -e "${'$'}ALPINE/dev/urandom" ] || mknod -m 666 "${'$'}ALPINE/dev/urandom" c 1 9
+            [ -e "${'$'}ALPINE/dev/tty" ]     || mknod -m 666 "${'$'}ALPINE/dev/tty" c 5 0
+            if [ ${'$'}# -eq 0 ]; then
+              exec /system/bin/chroot "${'$'}ALPINE" /bin/sh -l
+            else
+              exec /system/bin/chroot "${'$'}ALPINE" "${'$'}@"
+            fi
+        """.trimIndent() + "\n"
+        if (alpineShell != null) {
+            val script = if (RootManager.isRootAvailable()) chrootWrapper else "#!/system/bin/sh\nexec $alpineShell \"\$@\"\n"
+            writeManagedFile(alpineBin, script, executable = true)
+            if (RootManager.isRootAvailable()) {
+                writeManagedFile(prootBin, chrootWrapper, executable = true)
+            }
+        } else {
+            writeManagedFile(alpineBin, "#!/system/bin/sh\n$missing\nexit 1\n", executable = true)
+        }
         trimHistory()
-        shellRc.writeText(
-            "alias alpine='${alpineShell ?: missing}'\n" +
-                // A function rather than an alias, so `ssh phone torrent …` works too.
-                "alias tailscale='tailscale --socket=${File(root, "tailscale/tailscaled.sock").path}'\n" +
-                "torrent() { ${alpineRun?.let { "$it /usr/local/bin/torrent \"\$@\"" } ?: missing}; }\n" +
+        val tailscaleAlias = "alias tailscale='tailscale --socket=${File(root, "tailscale/tailscaled.sock").path}'\n"
+        val torrentFn = "torrent() { ${if (alpineRun != null) "${alpineBin.path} /usr/local/bin/torrent \"\$@\"" else missing}; }\n"
+        writeManagedFile(
+            shellRc,
+            "alias alpine='${alpineBin.path}'\n" +
+                tailscaleAlias +
+                torrentFn +
                 HISTORY_HOOK +
-                "[ -f \"\$HOME/.mkshrc\" ] && . \"\$HOME/.mkshrc\"\n"
+                "[ -f \"\$HOME/.mkshrc\" ] && . \"\$HOME/.mkshrc\"\n",
+        )
+        writeManagedFile(
+            File(shellRc.parentFile, "bashrc"),
+            "alias alpine='${alpineBin.path}'\n" +
+                tailscaleAlias +
+                torrentFn +
+                "[ -f \"\$HOME/.bashrc\" ] && . \"\$HOME/.bashrc\"\n",
         )
     }
 

@@ -281,6 +281,11 @@ class Dashboard(private val ctx: Context) {
                 }
                 Response.json(RootManager.statusJson(ctx))
             }
+            r.method == "POST" && seg == listOf("usb-net") -> {
+                val res = RootManager.setUsbTethering(body.optBoolean("enable", true))
+                if (!res.ok) return Response.error(500, res.output)
+                Response.json(RootManager.usbNetStatus())
+            }
             r.method == "POST" && seg == listOf("power") -> {
                 if (body.has("minPct") || body.has("maxPct")) {
                     val (lo, hi) = RootCore.normalizeThresholds(

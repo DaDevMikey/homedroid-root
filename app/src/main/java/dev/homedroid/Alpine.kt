@@ -147,6 +147,9 @@ class Alpine(private val ctx: Context, private val paths: Paths) {
             tgz.delete()
             removeTree(root)
             if (!partial.renameTo(root)) throw IOException("could not move Alpine into place")
+            // Pre-populate fallback DNS immediately after extraction so apk works out of the box.
+            File(root, "etc").mkdirs()
+            File(root, "etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
             log("Alpine $VERSION installed")
         }
         // Alpine's /media is the default media library, which shouldn't open on the empty mount

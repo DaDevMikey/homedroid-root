@@ -384,6 +384,21 @@ object RootManager {
         return execRoot("setenforce ${if (permissive) "0" else "1"}")
     }
 
+    // ---- USB-C Direct Network (RNDIS / Tethering) -------------------------------------------
+
+    fun usbNetStatus(): JSONObject {
+        if (!isRootAvailable()) return JSONObject().put("active", false).put("ip", JSONObject.NULL)
+        val res = execRoot("ip -4 -o addr show rndis0 2>/dev/null || ip -4 -o addr show usb0 2>/dev/null || true", timeoutSec = 3)
+        val ip = Regex("""inet\s+([0-9.]+)/""").find(res.output)?.groupValues?.get(1)
+        return JSONObject().put("active", ip != null).put("ip", ip ?: JSONObject.NULL)
+    }
+
+    fun setUsbTethering(enable: Boolean): CmdResult {
+        if (!isRootAvailable()) return CmdResult(-1, "root unavailable")
+        val fn = if (enable) "rndis" else "mtp,adb"
+        return execRoot("svc usb setFunctions $fn", timeoutSec = 5)
+    }
+
     /** Full root status summary for /api/root/status. */
     fun statusJson(ctx: Context): JSONObject {
         val cfg = Config(ctx)
@@ -407,6 +422,7 @@ object RootManager {
             .put("power", powerStatus(ctx))
             .put("docker", dockerStatus(ctx))
             .put("system", systemTuningStatus())
+            .put("usbNet", usbNetStatus())
             .put("blockDevices", JSONArray().apply { listBlockDevices().forEach { put(it.toJson()) } })
             .put("alpineInstalled", alpine.installed)
     }

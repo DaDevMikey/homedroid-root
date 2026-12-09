@@ -30,11 +30,14 @@ class Tailscale(private val p: Paths, private val c: Config) {
         return Spec(
             "tailscaled",
             listOf(
+                "/system/bin/sh", "-c",
+                "pkill -x libtailscaled.so 2>/dev/null || true; rm -f ${RootCore.shellEscape(socket.path)}; exec \"\$@\"",
+                "sh",
                 p.exe("tailscaled"), "--tun=userspace-networking", "--statedir=${dir.path}",
                 "--socket=${socket.path}", "--port=0",
             ) + proxy,
             mapOf("TS_LOGS_DIR" to File(dir, "logs").path, "XDG_CACHE_HOME" to File(dir, "cache").path,
-                "TS_LOCAL_PORT_MAP" to "53=$DNS_PORT"),
+                "TS_LOCAL_PORT_MAP" to "53=$DNS_PORT", "GODEBUG" to "netdns=cgo"),
         )
     }
 

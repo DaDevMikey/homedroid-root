@@ -62,7 +62,7 @@ class Supervisor(private val paths: Paths, specs: List<Spec>, private val fullRo
             process?.takeIf { it.isAlive }?.destroyForcibly()
         }
 
-        /** Signals the daemon's process group; falls back to `su` if the process is running as root. */
+        /** Signals the daemon's process group and child tree; falls back to `su` if running as root. */
         private fun killGroup(signal: Int): Boolean {
             val id = pgid.takeIf { it > 0 } ?: return false
             return try {
@@ -70,7 +70,10 @@ class Supervisor(private val paths: Paths, specs: List<Spec>, private val fullRo
                 true
             } catch (_: ErrnoException) {
                 if (RootManager.isRootAvailable()) {
-                    RootManager.execRoot("kill -$signal -$id 2>/dev/null || kill -$signal $id 2>/dev/null || true", timeoutSec = 3).ok
+                    RootManager.execRoot(
+                        "pkill -$signal -P $id 2>/dev/null || true; kill -$signal -$id 2>/dev/null || kill -$signal $id 2>/dev/null || true",
+                        timeoutSec = 3,
+                    ).ok
                 } else {
                     false
                 }

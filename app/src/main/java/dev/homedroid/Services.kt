@@ -54,6 +54,9 @@ object Services {
         add(
             Spec(
                 "sshd", listOf(
+                    "/system/bin/sh", "-c",
+                    "pkill -x libsshd.so 2>/dev/null || true; exec \"\$@\"",
+                    "sh",
                     p.exe("sshd"),
                     "-listen", if (c.sshEnabled) ":${c.sshPort}" else "127.0.0.1:0",
                     "-hostkey", p.hostKey.path,
@@ -66,14 +69,32 @@ object Services {
             )
         )
         if (c.webEnabled) add(
-            Spec("caddy", listOf(p.exe("caddy"), "run", "--config", p.caddyfile.path, "--adapter", "caddyfile"))
+            Spec(
+                "caddy",
+                listOf(
+                    "/system/bin/sh", "-c",
+                    "pkill -x libcaddy.so 2>/dev/null || true; exec \"\$@\"",
+                    "sh",
+                    p.exe("caddy"), "run", "--config", p.caddyfile.path, "--adapter", "caddyfile",
+                ),
+            )
         )
         if (c.tunnelToken.isNotEmpty() && !c.isDisabled("tunnel")) add(
             // Token goes through the environment so it doesn't show up in `ps`.
+            // Enforce single-instance via PID file + pkill, and force cgo DNS so it uses bionic.
             Spec(
                 "cloudflared",
-                listOf(p.exe("cloudflared"), "tunnel", "--no-autoupdate", "run"),
-                mapOf("TUNNEL_TOKEN" to c.tunnelToken),
+                listOf(
+                    "/system/bin/sh", "-c",
+                    "PIDF=${RootCore.shellEscape(File(p.root, "run/cloudflared.pid").path)}; " +
+                        "mkdir -p \"\$(dirname \"\$PIDF\")\"; " +
+                        "[ -f \"\$PIDF\" ] && kill \"\$(cat \"\$PIDF\")\" 2>/dev/null || true; " +
+                        "pkill -x libcloudflared.so 2>/dev/null || true; " +
+                        "echo \$\$ > \"\$PIDF\"; " +
+                        "exec \"\$@\"",
+                    "sh", p.exe("cloudflared"), "tunnel", "--no-autoupdate", "run",
+                ),
+                mapOf("TUNNEL_TOKEN" to c.tunnelToken, "GODEBUG" to "netdns=cgo"),
             )
         )
         if (c.tailscaleEnabled) add(Tailscale(p, c).spec())
@@ -90,7 +111,13 @@ object Services {
                 val dir = app.storagePath?.let { c.storageDir(app) }
                 if (app.services.isEmpty()) {
                     val binds = if (dir != null) listOf(dir to app.storagePath!!) else emptyList()
-                    add(Spec(app.id, waitFor(dir, alpine.command(app.run, app.env, binds)), procEnv))
+                    val cmd = alpine.command(app.run, app.env, binds)
+                    val finalCmd = if (app.id == "adguard") {
+                        listOf("/system/bin/sh", "-c", "pkill -f AdGuardHome 2>/dev/null || true; exec \"\$@\"", "sh") + cmd
+                    } else {
+                        cmd
+                    }
+                    add(Spec(app.id, waitFor(dir, finalCmd), procEnv))
                 } else {
                     for (svc in app.services) add(serviceSpec(app, svc, apps, alpine, p, dir, procEnv))
                 }

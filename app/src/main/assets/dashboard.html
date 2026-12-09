@@ -3883,6 +3883,11 @@ const ACT = {
     try { await api('root/system', {method: 'POST', body}); toast('Kernel & system tuning applied'); renderRoot(); }
     catch (e) { toast(e.message, true); }
   },
+  async rootUsbNet(b) {
+    const enable = b.dataset.on !== 'true';
+    try { await api('root/usb-net', {method: 'POST', body: {enable}}); toast(enable ? 'USB-C RNDIS network enabled' : 'USB-C RNDIS disabled'); renderRoot(); }
+    catch (e) { toast(e.message, true); }
+  },
   async rootAntiKill(b) {
     const on = b.dataset.on !== 'true';
     try { await api('root/antikill', {method: 'POST', body: {enabled: on}}); toast(on ? 'Anti-kill hardening applied' : 'Kernel wakelock released'); renderRoot(); }
@@ -7495,6 +7500,13 @@ async function renderRoot() {
       <div style="border-top:1px solid var(--border);padding-top:10px">
         <div class="row" style="margin-bottom:6px"><strong class="grow">Direct USB / Block Storage</strong><button class="btn sm" type="button" data-act="rootRefresh">Refresh</button></div>
         ${devRows}
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:10px">
+        <div class="row">
+          <strong class="grow">USB-C Direct Network (RNDIS)</strong>
+          <span class="hint">${d.usbNet?.active ? `Connected at <code>http://${esc(d.usbNet.ip)}:8800</code>` : 'Reach this phone directly over USB-C without internet'}</span>
+          <button class="btn sm ${d.usbNet?.active ? '' : 'primary'}" type="button" data-act="rootUsbNet" data-on="${!!d.usbNet?.active}">${d.usbNet?.active ? 'Disable USB-C Net' : 'Enable USB-C Net'}</button>
+        </div>
       </div>
       <div style="border-top:1px solid var(--border);padding-top:10px">
         <div class="row"><strong class="grow">Docker (dockerd + Compose)</strong>${dockerCtrl}</div>
