@@ -398,8 +398,11 @@ object RootManager {
 
     fun setUsbTethering(enable: Boolean): CmdResult {
         if (!isRootAvailable()) return CmdResult(-1, "root unavailable")
-        val fn = if (enable) "rndis,adb" else "mtp,adb"
-        return execRoot("svc usb setFunctions $fn", timeoutSec = 5)
+        return if (enable) {
+            execRoot("svc usb setFunctions rndis 2>/dev/null || setprop sys.usb.config rndis,adb", timeoutSec = 5)
+        } else {
+            execRoot("svc usb setFunctions 2>/dev/null || svc usb setFunctions mtp 2>/dev/null || setprop sys.usb.config mtp,adb", timeoutSec = 5)
+        }
     }
 
     /** Full root status summary for /api/root/status. */
