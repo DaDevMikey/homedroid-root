@@ -388,14 +388,17 @@ object RootManager {
 
     fun usbNetStatus(): JSONObject {
         if (!isRootAvailable()) return JSONObject().put("active", false).put("ip", JSONObject.NULL)
-        val res = execRoot("ip -4 -o addr show rndis0 2>/dev/null || ip -4 -o addr show usb0 2>/dev/null || true", timeoutSec = 3)
+        val res = execRoot(
+            "for iface in usb0 rndis0 ncm0; do ip -4 -o addr show \"\$iface\" 2>/dev/null; done",
+            timeoutSec = 3,
+        )
         val ip = Regex("""inet\s+([0-9.]+)/""").find(res.output)?.groupValues?.get(1)
         return JSONObject().put("active", ip != null).put("ip", ip ?: JSONObject.NULL)
     }
 
     fun setUsbTethering(enable: Boolean): CmdResult {
         if (!isRootAvailable()) return CmdResult(-1, "root unavailable")
-        val fn = if (enable) "rndis" else "mtp,adb"
+        val fn = if (enable) "rndis,adb" else "mtp,adb"
         return execRoot("svc usb setFunctions $fn", timeoutSec = 5)
     }
 

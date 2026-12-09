@@ -203,8 +203,14 @@ class SettingsActivity : MobileActivity() {
         usbNet = design.switchRow(Icon.Plug, "USB-C Direct Network (RNDIS)", "Reach this phone directly over USB-C without internet", false) { on ->
             Thread {
                 val res = RootManager.setUsbTethering(on)
-                Thread.sleep(600)
-                val status = RootManager.usbNetStatus()
+                var status = RootManager.usbNetStatus()
+                if (on) {
+                    repeat(6) {
+                        if (status.optBoolean("active")) return@repeat
+                        Thread.sleep(400)
+                        status = RootManager.usbNetStatus()
+                    }
+                }
                 ui.post {
                     bind()
                     if (!res.ok) design.snackbar("USB-C RNDIS failed: ${res.output}")

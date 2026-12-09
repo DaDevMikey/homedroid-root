@@ -105,19 +105,29 @@ class Paths(ctx: Context) {
         trimHistory()
         val tailscaleAlias = "alias tailscale='tailscale --socket=${File(root, "tailscale/tailscaled.sock").path}'\n"
         val torrentFn = "torrent() { ${if (alpineRun != null) "${alpineBin.path} /usr/local/bin/torrent \"\$@\"" else missing}; }\n"
+        val homeFix = "[ -z \"\$HOME\" ] || [ \"\$HOME\" = \"/\" ] && export HOME=${RootCore.shellEscape(home.path)}\n" +
+            "export PATH=\"${bin.path}:/product/bin:/debug_ramdisk:/sbin:/vendor/bin:/system/bin:/system/xbin:\$PATH\"\n"
+        val helpers = "uid() { id \"\$@\"; }\n" +
+            "ports() { ss -tulpn 2>/dev/null || netstat -tulpn 2>/dev/null; }\n" +
+            "logs() { ls -la ${RootCore.shellEscape(logs.path)}; }\n" +
+            "help() { echo 'Homedroid Root Shell (UID 0):'; echo '  alpine [cmd]  - enter Alpine chroot (or run command)'; echo '  tailscale     - Tailscale CLI'; echo '  torrent       - torrent helper'; echo '  ports         - list listening ports'; echo '  logs          - list service logs'; echo '  uid           - show current uid/gid'; }\n"
         writeManagedFile(
             shellRc,
-            "alias alpine='${alpineBin.path}'\n" +
+            homeFix +
+                "alias alpine='${alpineBin.path}'\n" +
                 tailscaleAlias +
                 torrentFn +
-                HISTORY_HOOK +
+                helpers +
+                HISTORY_HOOK.replace("\"\$HOME/.shell_history\"", RootCore.shellEscape(shellHistory.path)) +
                 "[ -f \"\$HOME/.mkshrc\" ] && . \"\$HOME/.mkshrc\"\n",
         )
         writeManagedFile(
             File(shellRc.parentFile, "bashrc"),
-            "alias alpine='${alpineBin.path}'\n" +
+            homeFix +
+                "alias alpine='${alpineBin.path}'\n" +
                 tailscaleAlias +
                 torrentFn +
+                helpers +
                 "[ -f \"\$HOME/.bashrc\" ] && . \"\$HOME/.bashrc\"\n",
         )
     }
