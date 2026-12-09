@@ -32,6 +32,7 @@ class SettingsActivity : MobileActivity() {
     private lateinit var powerRange: MobileUi.ListRow
     private lateinit var privilegedPorts: MobileUi.SwitchRow
     private lateinit var antiKill: MobileUi.SwitchRow
+    private lateinit var usbNet: MobileUi.SwitchRow
     private lateinit var dockerToggle: MobileUi.SwitchRow
     private lateinit var ssh: MobileUi.SwitchRow
     private lateinit var sshPort: MobileUi.ListRow
@@ -199,6 +200,20 @@ class SettingsActivity : MobileActivity() {
         }
         rootGroup.item(antiKill.view)
 
+        usbNet = design.switchRow(Icon.Plug, "USB-C Direct Network (RNDIS)", "Reach this phone directly over USB-C without internet", false) { on ->
+            Thread {
+                val res = RootManager.setUsbTethering(on)
+                Thread.sleep(600)
+                val status = RootManager.usbNetStatus()
+                ui.post {
+                    bind()
+                    if (!res.ok) design.snackbar("USB-C RNDIS failed: ${res.output}")
+                    else if (on && status.optBoolean("active")) design.snackbar("USB-C Net: http://${status.optString("ip")}:${cfg.dashboardPort}")
+                }
+            }.start()
+        }
+        rootGroup.item(usbNet.view)
+
         dockerToggle = design.switchRow(Icon.Layers, "Docker daemon", "Run dockerd inside native chroot", cfg.dockerEnabled) { on ->
             cfg.dockerEnabled = on
             applyServices()
@@ -327,15 +342,23 @@ class SettingsActivity : MobileActivity() {
         if (rootOk) {
             Thread {
                 val sys = RootManager.systemTuningStatus()
+                val usb = RootManager.usbNetStatus()
                 val gov = sys.optString("cpuGovernor", "").ifEmpty { "Default" }
                 val fwd = sys.optBoolean("ipForward", false)
                 val sel = sys.optString("selinuxMode", "Unknown")
+                val usbActive = usb.optBoolean("active", false)
+                val usbIp = usb.optString("ip", "")
                 ui.post {
                     if (!isFinishing && !isDestroyed) {
                         cpuGov.setValue(gov)
                         ipForward.set(fwd, animate = false)
                         selinuxPermissive.set(sel == "Permissive", animate = false)
                         selinuxPermissive.row.setSupporting("Current: $sel")
+                        usbNet.set(usbActive, animate = false)
+                        usbNet.row.setSupporting(
+                            if (usbActive && usbIp.isNotEmpty()) "Active · http://$usbIp:${cfg.dashboardPort}"
+                            else "Reach this phone directly over USB-C without internet"
+                        )
                     }
                 }
             }.start()
@@ -348,6 +371,7 @@ class SettingsActivity : MobileActivity() {
         privilegedPorts.setEnabled(rootOk)
         antiKill.set(cfg.antiKillEnabled, animate = false)
         antiKill.setEnabled(rootOk)
+        usbNet.setEnabled(rootOk)
         dockerToggle.set(cfg.dockerEnabled, animate = false)
         dockerToggle.setEnabled(rootOk)
         ssh.set(cfg.sshEnabled, animate = false)
