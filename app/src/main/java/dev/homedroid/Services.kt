@@ -113,7 +113,7 @@ object Services {
                     val binds = if (dir != null) listOf(dir to app.storagePath!!) else emptyList()
                     val cmd = alpine.command(app.run, app.env, binds)
                     val finalCmd = if (app.id == "adguard") {
-                        listOf("/system/bin/sh", "-c", "pkill -f AdGuardHome 2>/dev/null || true; exec \"\$@\"", "sh") + cmd
+                        listOf("/system/bin/sh", "-c", "pkill -x adguardhome 2>/dev/null || true; exec \"\$@\"", "sh") + cmd
                     } else {
                         cmd
                     }
